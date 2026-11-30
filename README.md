@@ -43,18 +43,21 @@ pip install -e ".[gpu]"
 
 ## Real/bogus models (run once per system)
 
-By default the pipeline scores detections with a CNN real/bogus ensemble
-(`--real-bogus`). Pipeline jobs only *read* the models from
-`photometry.sidecar.real_bogus.model_dir`, which defaults to
-`${system.paths.dev_storage}/sidecar/real_bogus_models`. They never download
-them, so many parallel jobs can share one copy without racing to write it.
+By default the pipeline scores detections with the 3-channel CNN real/bogus
+ensemble
+[`Roman-Supernova-PIT/Real-Bogus-3ch`](https://huggingface.co/Roman-Supernova-PIT/Real-Bogus-3ch)
+(`--real-bogus`; DenseNet121 + ConvNeXtTiny, 4 members each). It scores each
+detection on science, template and diff cutouts. Pipeline jobs only *read* the
+models from `photometry.sidecar.real_bogus.model_dir_3ch`, which defaults to
+`${system.paths.dev_storage}/sidecar/real_bogus_3ch_models`. They never
+download them, so many parallel jobs can share one copy without racing to
+write it.
 
 ### Getting access to the models
 
-The models are in the private Hugging Face repository
-[`Roman-Supernova-PIT/transient-real-bogus`](https://huggingface.co/Roman-Supernova-PIT/transient-real-bogus).
-Because it is private, access is granted by adding you to the
-`Roman-Supernova-PIT` Hugging Face organization:
+The models are in private Hugging Face repositories of the
+`Roman-Supernova-PIT` organization. Because they are private, access is
+granted by adding you to that organization:
 
 1. Create a free Hugging Face account at https://huggingface.co/join.
 2. Email your Hugging Face username to Dr. Benjamin Rose (ben_rose@baylor.edu) and
@@ -75,10 +78,19 @@ hf auth login            # or: export HF_TOKEN=...
 python -m sidecar.classifier --download-models
 ```
 
-Families already present are skipped, so it is safe to run again. Use
+Models already present are skipped, so it is safe to run again. Use
 `--model-dir DIR` to download somewhere else, and point
-`photometry.sidecar.real_bogus.model_dir` at the same place. The directory
+`photometry.sidecar.real_bogus.model_dir_3ch` at the same place. The directory
 must be on storage that every job (container) mounts.
+
+The model version is `photometry.sidecar.real_bogus.version_3ch` (default
+`nov_24_2026`, the folder in the Hugging Face repository; the models land in
+`<model_dir_3ch>/<version_3ch>/`), and the threshold is
+`photometry.sidecar.real_bogus.threshold_3ch` (default 0.5, not yet tuned on
+sidecar subtractions). The subtraction also writes `rb_science_*.fits`
+(sky-subtracted science) and `rb_template_*.fits` (template resampled onto the
+science grid) to the output directory. The scores go to a separate
+`real_bogus_*` catalog next to the detection catalog.
 
 If the models are missing, the pipeline stops with an error explaining how to
 download them. To run without real/bogus scoring, pass `--no-real-bogus`.
@@ -86,29 +98,16 @@ download them. To run without real/bogus scoring, pass `--no-real-bogus`.
 The CNNs run on the same device as the subtraction: `--backend4subtract Cupy`
 uses the GPU, `numpy` the CPU.
 
-### 3-channel (science, template, diff) models
+### Older difference-image ensemble
 
-A second ensemble,
-[`Roman-Supernova-PIT/Real-Bogus-3ch`](https://huggingface.co/Roman-Supernova-PIT/Real-Bogus-3ch)
-(DenseNet121 + ConvNeXtTiny, 4 members each, same access as above), scores
-each detection on science, template and diff cutouts instead of the diff
-alone. Download it once into `photometry.sidecar.real_bogus.model_dir_3ch`
-(default `${system.paths.dev_storage}/sidecar/real_bogus_3ch_models`):
-
-```bash
-python -m sidecar.classifier --download-models --model-type 3ch
-```
-
-and select it with `photometry.sidecar.real_bogus.model: 3ch` in the config
-(or `--photometry-sidecar-real_bogus-model 3ch` on the command line). The
-subtraction then also writes `rb_science_*.fits` (sky-subtracted science) and
-`rb_template_*.fits` (template resampled onto the science grid) to the output
-directory, and the scores go to the same `real_bogus_*` catalog. Its
-model version is `photometry.sidecar.real_bogus.version_3ch` (default
-`nov_24_2026`, the folder in the Hugging Face repository; the models land in
-`<model_dir_3ch>/<version_3ch>/`), and its
-threshold is `photometry.sidecar.real_bogus.threshold_3ch` (default 0.5, not
-yet tuned on sidecar subtractions).
+The earlier ensemble
+[`Roman-Supernova-PIT/transient-real-bogus`](https://huggingface.co/Roman-Supernova-PIT/transient-real-bogus)
+(6 families x 4 members, difference image only) is still available. Download
+it with `python -m sidecar.classifier --download-models --model-type diff`
+into `photometry.sidecar.real_bogus.model_dir`, and select it with
+`photometry.sidecar.real_bogus.model: diff` in the config (or
+`--photometry-sidecar-real_bogus-model diff` on the command line). Its
+threshold is `photometry.sidecar.real_bogus.threshold`.
 
 Cut-and-paste example (SMDC):
 [`examples/smdc/fetch_real_bogus_models.sh`](examples/smdc/fetch_real_bogus_models.sh)

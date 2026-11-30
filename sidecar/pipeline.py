@@ -712,8 +712,8 @@ class Detection:
             "Processing started for data records " f"| Science ID {science_id} " f"| Template ID {template_id} "
         )
 
-        # Which real/bogus ensemble to use: "diff" (difference image only) or "3ch" (science, template, diff).
-        real_bogus_model = self.config.value("photometry.sidecar.real_bogus.model", default="diff")
+        # Which real/bogus ensemble to use: "3ch" (default; science, template, diff) or "diff" (difference image only).
+        real_bogus_model = self.config.value("photometry.sidecar.real_bogus.model", default="3ch")
         if real_bogus and real_bogus_model not in ("diff", "3ch"):
             raise ValueError(f"photometry.sidecar.real_bogus.model must be 'diff' or '3ch', not {real_bogus_model!r}")
 
@@ -1275,9 +1275,9 @@ def main():
         default=True,
         action=argparse.BooleanOptionalAction,
         help="Add CNN real/bogus scores to the score detection catalog.  "
-        "photometry.sidecar.real_bogus.model picks the ensemble: 'diff' (default) reads it from "
-        "photometry.sidecar.real_bogus.model_dir, '3ch' (science, template, diff) from model_dir_3ch; "
-        "download it once beforehand with 'python -m sidecar.classifier --download-models [--model-type 3ch]'.",
+        "photometry.sidecar.real_bogus.model picks the ensemble: '3ch' (default; science, template, diff) "
+        "reads it from photometry.sidecar.real_bogus.model_dir_3ch, 'diff' from model_dir; "
+        "download it once beforehand with 'python -m sidecar.classifier --download-models [--model-type diff]'.",
     )
     parser.add_argument(
         "--match-truth", default=False, action=argparse.BooleanOptionalAction, help="Match to truth catalog."

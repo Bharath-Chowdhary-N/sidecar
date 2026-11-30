@@ -783,7 +783,7 @@ def check_models_available(model_dir, families):
         raise FileNotFoundError(
             f"Real/bogus models missing from {model_dir}: {', '.join(missing)}. "
             f"Download them once before running the pipeline with "
-            f"'python -m sidecar.classifier --download-models --model-dir {model_dir}', "
+            f"'python -m sidecar.classifier --download-models --model-type diff --model-dir {model_dir}', "
             f"or run the pipeline with --no-real-bogus."
         )
 
@@ -1298,7 +1298,7 @@ def check_models_available_3ch(model_dir, version=VERSION_3CH):
         raise FileNotFoundError(
             f"3-channel real/bogus models (version {version}) missing from {model_dir}: {', '.join(missing)}. "
             f"Download them once before running the pipeline with "
-            f"'python -m sidecar.classifier --download-models --model-type 3ch --model-dir {model_dir}', "
+            f"'python -m sidecar.classifier --download-models --model-dir {model_dir}', "
             f"or run the pipeline with --no-real-bogus."
         )
 
@@ -1307,7 +1307,7 @@ def ensure_models_downloaded_3ch(model_dir, version=VERSION_3CH):
     """Download the 3-channel ensemble from ``REPO_ID_3CH`` if it is not complete in ``model_dir``.
 
     Like :func:`ensure_models_downloaded`, this is meant to be run once per
-    system (``python -m sidecar.classifier --download-models --model-type 3ch``),
+    system (``python -m sidecar.classifier --download-models``),
     never from pipeline jobs. Needs Hugging Face credentials that can read
     ``REPO_ID_3CH``.
 
@@ -1554,8 +1554,8 @@ def main(argv=None):
     jobs can all read the same models from ``model_dir`` without any of them
     downloading::
 
-        python -m sidecar.classifier --download-models
-        python -m sidecar.classifier --download-models --model-type 3ch   # 3-channel ensemble
+        python -m sidecar.classifier --download-models                     # 3-channel ensemble (default)
+        python -m sidecar.classifier --download-models --model-type diff   # difference-image ensemble
 
     Needs network access and Hugging Face credentials for ``REPO_ID``
     (or ``REPO_ID_3CH``) (``hf auth login`` or ``HF_TOKEN``). Families already
@@ -1572,20 +1572,20 @@ def main(argv=None):
     parser.add_argument(
         "--download-models",
         action="store_true",
-        help=f"Download the model ensemble from Hugging Face ({REPO_ID}) into --model-dir.",
+        help="Download the model ensemble picked by --model-type from Hugging Face into --model-dir.",
     )
     parser.add_argument(
         "--model-type",
-        default="diff",
-        choices=["diff", "3ch"],
+        default="3ch",
+        choices=["3ch", "diff"],
         help=f"'diff': the difference-image ensemble ({REPO_ID}); "
-        f"'3ch': the science/template/diff ensemble ({REPO_ID_3CH}).  Default: diff.",
+        f"'3ch': the science/template/diff ensemble ({REPO_ID_3CH}).  Default: 3ch.",
     )
     parser.add_argument(
         "--model-dir",
         default=None,
-        help="Where to put the models.  Defaults to photometry.sidecar.real_bogus.model_dir "
-        "(model_dir_3ch with --model-type 3ch) in the config.",
+        help="Where to put the models.  Defaults to photometry.sidecar.real_bogus.model_dir_3ch "
+        "(model_dir with --model-type diff) in the config.",
     )
     parser.add_argument(
         "--version-3ch",
