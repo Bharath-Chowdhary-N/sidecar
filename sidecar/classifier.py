@@ -1087,16 +1087,107 @@ def score_detection(row, x_col, y_col, normalized_image, family_models, device,
     )
     return result
 
+# Detections scored per forward pass in the catalog functions.  Large enough
+# that per-call overhead is negligible; a batch of 3x64x64 float32 stamps is
+# ~12 MB at 256, so memory is not a concern on CPU or GPU.
+DEFAULT_BATCH_SIZE = 256
+
+
+def score_catalog(data, make_stamp, family_models, device, threshold=0.5,
+                  batch_size=DEFAULT_BATCH_SIZE):
+    """Score every row of a catalog with an ensemble, in batches.
+
+    Gives the same scores as calling :func:`score_detection` (or
+    :func:`score_detection_3ch`) on each row, but runs each model once per
+    batch of ``batch_size`` stamps instead of once per detection, which is
+    much faster on both CPU and GPU.
+
+    Parameters
+    ----------
+    data : astropy.table.Table
+        Detection catalog.
+    make_stamp : callable
+        ``make_stamp(row)`` returns the model input for one row as a float32
+        array of shape (3, H, W), or raises ``ValueError`` if no cutout can be
+        made for that row (the row is then labelled "invalid").
+    family_models : dict of str to list of torch.nn.Module
+        Output of :func:`load_ensemble` or :func:`load_ensemble_3ch`.
+    device : torch.device
+        Device the models are on.
+    threshold : float, optional
+        A detection is labelled "real" if its ``real_bogus_score`` is
+        >= threshold, otherwise "bogus". Default 0.5.
+    batch_size : int, optional
+        Stamps per forward pass. Default ``DEFAULT_BATCH_SIZE``.
+
+    Returns
+    -------
+    list of dict
+        One dict per row, in catalog order, with the same keys as
+        :func:`score_detection` returns.
+    """
+    if batch_size < 1:
+        raise ValueError(f"batch_size must be >= 1, not {batch_size}")
+    n_rows = len(data)
+    stamps, valid_rows = [], []
+    for i, row in enumerate(data):
+        try:
+            stamps.append(make_stamp(row))
+            valid_rows.append(i)
+        except ValueError:
+            pass
+
+    families = list(family_models)
+    all_models = [m for fam in families for m in family_models[fam]]
+    # probs[k, j]: probability of "real" from model k for the j-th valid row.
+    probs = np.empty((len(all_models), len(stamps)), dtype=np.float64)
+    n_batches = (len(stamps) + batch_size - 1) // batch_size
+    log_every = max(1, n_batches // 10)
+    with torch.no_grad():
+        for b, start in enumerate(range(0, len(stamps), batch_size), start=1):
+            x = torch.from_numpy(np.stack(stamps[start:start + batch_size])).float().to(device)
+            for k, model in enumerate(all_models):
+                probs[k, start:start + x.shape[0]] = model(x).reshape(-1).cpu().numpy()
+            if b % log_every == 0 or b == n_batches:
+                SNLogger.info(f"Scored {min(start + batch_size, len(stamps))}/{len(stamps)} detections")
+    if len(stamps) < n_rows:
+        SNLogger.info(f"{n_rows - len(stamps)} of {n_rows} detections have no usable cutout (invalid)")
+
+    # Per-family mean over its members, overall mean over the family means
+    # (every family counts equally), spread over all individual models.
+    family_means = {}
+    k = 0
+    for fam in families:
+        n = len(family_models[fam])
+        family_means[fam] = probs[k:k + n].mean(axis=0)
+        k += n
+    overall_mean = np.mean([family_means[fam] for fam in families], axis=0)
+    overall_std = probs.std(axis=0)
+
+    invalid = {f"rb_{fam}": np.nan for fam in families}
+    invalid.update(real_bogus_score=np.nan, real_bogus_score_std=np.nan, prediction="invalid")
+    results = [dict(invalid) for _ in range(n_rows)]
+    for j, i in enumerate(valid_rows):
+        result = {f"rb_{fam}": float(family_means[fam][j]) for fam in families}
+        result.update(
+            real_bogus_score=float(overall_mean[j]),
+            real_bogus_score_std=float(overall_std[j]),
+            prediction="real" if overall_mean[j] >= threshold else "bogus",
+        )
+        results[i] = result
+    return results
+
 
 def process_single_catalog_ensemble(catalog_path, fits_path, output_path,
                                      model_dir=None, families=None,
                                      cutout_size=64, threshold=0.5, device="auto",
-                                     output_format="parquet"):
+                                     output_format="parquet", batch_size=DEFAULT_BATCH_SIZE):
     """Add real/bogus scores for every detection in a catalog and save it.
 
     Loads the ensemble from ``model_dir`` (:func:`load_ensemble`; nothing is
     downloaded, see :func:`main`), reads the catalog and the difference image, z-scales the
-    whole image once, then scores each row with :func:`score_detection`.
+    whole image once, then scores the rows in batches with :func:`score_catalog`
+    (same scores as :func:`score_detection` row by row).
     Cutouts are made in memory; no cutout files are written. The input
     catalog is not modified; the result is written to ``output_path``.
 
@@ -1131,6 +1222,9 @@ def process_single_catalog_ensemble(catalog_path, fits_path, output_path,
     output_format : {"parquet", "ecsv"}, optional
         Format of the output catalog (see
         :func:`sidecar.catalog_io.write_catalog`). Default ``"parquet"``.
+    batch_size : int, optional
+        Detections scored per forward pass (see :func:`score_catalog`).
+        Default ``DEFAULT_BATCH_SIZE``.
 
     Returns
     -------
@@ -1169,15 +1263,13 @@ def process_single_catalog_ensemble(catalog_path, fits_path, output_path,
 
     normalized_full = normalize_with_zscale(load_fits_2d_ensemble(fits_path))
 
-    n_rows = len(data)
-    log_every = max(1, n_rows // 10)
-    SNLogger.info(f"Scoring {n_rows} detections with {total_models} models")
-    results = []
-    for i, row in enumerate(data, start=1):
-        results.append(score_detection(row, x_col, y_col, normalized_full, family_models, device,
-                                       threshold=threshold, cutout_size=cutout_size))
-        if i % log_every == 0 or i == n_rows:
-            SNLogger.info(f"Scored {i}/{n_rows} detections")
+    SNLogger.info(f"Scoring {len(data)} detections with {total_models} models (batch size {batch_size})")
+
+    def make_stamp(row):
+        cutout = make_model_cutout(row, x_col, y_col, normalized_full, cutout_size)
+        return np.repeat(cutout[np.newaxis], 3, axis=0)  # same 3 channels as to_model_input
+
+    results = score_catalog(data, make_stamp, family_models, device, threshold=threshold, batch_size=batch_size)
     output_columns = list(results[0]) if results else [f"rb_{fam}" for fam in family_models] + [
         "real_bogus_score", "real_bogus_score_std", "prediction"]
     for col in output_columns:
@@ -1455,7 +1547,8 @@ def score_detection_3ch(row, x_col, y_col, normalized_images, family_models, dev
 
 def process_single_catalog_ensemble_3ch(catalog_path, science_path, template_path, diff_path, output_path,
                                          model_dir=None, cutout_size=64, threshold=0.5, device="auto",
-                                         output_format="parquet", version=None):
+                                         output_format="parquet", version=None,
+                                         batch_size=DEFAULT_BATCH_SIZE):
     """Add 3-channel real/bogus scores for every detection in a catalog and save it.
 
     The 3-channel counterpart of :func:`process_single_catalog_ensemble`: same
@@ -1492,6 +1585,9 @@ def process_single_catalog_ensemble_3ch(catalog_path, science_path, template_pat
         Where to run the models (see :func:`resolve_device`).
     output_format : {"parquet", "ecsv"}, optional
         Format of the output catalog. Default ``"parquet"``.
+    batch_size : int, optional
+        Detections scored per forward pass (see :func:`score_catalog`).
+        Default ``DEFAULT_BATCH_SIZE``.
 
     Raises
     ------
@@ -1524,15 +1620,13 @@ def process_single_catalog_ensemble_3ch(catalog_path, science_path, template_pat
         raise ValueError(f"science, template and diff images differ in shape: "
                          f"{[img.shape for img in normalized_images]}")
 
-    n_rows = len(data)
-    log_every = max(1, n_rows // 10)
-    SNLogger.info(f"Scoring {n_rows} detections with {total_models} 3-channel models")
-    results = []
-    for i, row in enumerate(data, start=1):
-        results.append(score_detection_3ch(row, x_col, y_col, normalized_images, family_models, device,
-                                           threshold=threshold, cutout_size=cutout_size))
-        if i % log_every == 0 or i == n_rows:
-            SNLogger.info(f"Scored {i}/{n_rows} detections")
+    SNLogger.info(f"Scoring {len(data)} detections with {total_models} 3-channel models "
+                  f"(batch size {batch_size})")
+    results = score_catalog(
+        data,
+        lambda row: make_model_cutout_3ch(row, x_col, y_col, normalized_images, cutout_size),
+        family_models, device, threshold=threshold, batch_size=batch_size,
+    )
     output_columns = list(results[0]) if results else [f"rb_{fam}" for fam in family_models] + [
         "real_bogus_score", "real_bogus_score_std", "prediction"]
     for col in output_columns:

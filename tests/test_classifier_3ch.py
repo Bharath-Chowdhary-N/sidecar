@@ -108,7 +108,7 @@ def test_load_ensemble_3ch_rejects_meta_models(tmp_path, one_family):
 
 
 def test_missing_3ch_models_say_how_to_download(tmp_path, one_family):
-    with pytest.raises(FileNotFoundError, match="--model-type 3ch"):
+    with pytest.raises(FileNotFoundError, match="--download-models"):
         classifier.load_ensemble_3ch(tmp_path, torch.device("cpu"))
 
 
