@@ -25,6 +25,13 @@ photometry:
       threshold_column: "peak_value"
 
     real_bogus:
+      # Detection catalogs to score; each result is written to
+      # real_bogus_<catalog>_*.  Any of: simple_detection, detection,
+      # score_detection, cleaned_simple_detection, cleaned_detection,
+      # cleaned_score_detection.  With --no-reject-known-stars, cleaned_<x>
+      # falls back to <x>.  Override on the command line with e.g.
+      #   --photometry-sidecar-real_bogus-catalogs cleaned_score_detection cleaned_detection
+      catalogs: [cleaned_score_detection]
       # Detections with real_bogus_score >= threshold are labelled "real".
       threshold: 0.5
       # Where the "diff" model ensemble lives (only used with model: diff).

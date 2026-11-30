@@ -101,6 +101,19 @@ sidecar subtractions). The subtraction also writes `rb_science_*.fits`
 science grid) to the output directory. The scores go to a separate
 `real_bogus_*` catalog next to the detection catalog.
 
+By default the classifier scores `cleaned_score_detection` (or
+`score_detection` with `--no-reject-known-stars`). To score other detection
+catalogs, list them in `photometry.sidecar.real_bogus.catalogs` in the config,
+or on the command line, e.g.
+
+```bash
+--photometry-sidecar-real_bogus-catalogs cleaned_score_detection cleaned_detection
+```
+
+Any of `simple_detection`, `detection`, `score_detection` and their
+`cleaned_` versions can be listed; each is written to its own
+`real_bogus_<catalog>_*` file.
+
 If the models are missing, the pipeline stops with an error explaining how to
 download them. To run without real/bogus scoring, pass `--no-real-bogus`.
 

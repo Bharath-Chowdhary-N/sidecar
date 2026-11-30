@@ -102,6 +102,16 @@ class Detection:
     CLEANED_DIFF_DETECTION_PREFIX = "cleaned_" + DIFF_DETECTION_PREFIX
     CLEANED_SCORE_DETECTION_PREFIX = "cleaned_" + SCORE_DETECTION_PREFIX
     REAL_BOGUS_PREFIX = "real_bogus_"
+    # Catalogs the real/bogus classifier can score (photometry.sidecar.real_bogus.catalogs):
+    # name (the catalog's file prefix) -> path_helper key of that catalog.
+    REAL_BOGUS_CATALOGS = {
+        "simple_detection": "simple_difference_detection_path",
+        "detection": "difference_detection_path",
+        "score_detection": "score_detection_path",
+        "cleaned_simple_detection": "cleaned_simple_difference_detection_path",
+        "cleaned_detection": "cleaned_difference_detection_path",
+        "cleaned_score_detection": "cleaned_score_detection_path",
+    }
     DIFF_TRUTH_PREFIX = "truth_"
     STAR_CATALOG_PREFIX = "gaia_stars_"
     TRANSIENTS_TO_DETECTION_PREFIX = "transients_to_detection_"
@@ -580,15 +590,12 @@ class Detection:
             file_path["full_output_dir"],
             self.CLEANED_SCORE_DETECTION_PREFIX + diff_pattern + ".ecsv",
         )
-        # real/bogus classification
-        file_path["real_bogus_score_detection_path"] = Path(
-            file_path["full_output_dir"],
-            self.REAL_BOGUS_PREFIX + self.SCORE_DETECTION_PREFIX + diff_pattern + ".ecsv",
-        )
-        file_path["real_bogus_cleaned_score_detection_path"] = Path(
-            file_path["full_output_dir"],
-            self.REAL_BOGUS_PREFIX + self.CLEANED_SCORE_DETECTION_PREFIX + diff_pattern + ".ecsv",
-        )
+        # real/bogus classification: real_bogus_<catalog>_<diff_pattern> for each scorable catalog
+        for name in self.REAL_BOGUS_CATALOGS:
+            file_path[f"real_bogus_{name}_path"] = Path(
+                file_path["full_output_dir"],
+                self.REAL_BOGUS_PREFIX + name + "_" + diff_pattern + ".ecsv",
+            )
         file_path["transients_to_score_detection_path"] = Path(
             file_path["full_output_dir"],
             self.TRANSIENTS_TO_SCORE_DETECTION_PREFIX + diff_pattern + ".ecsv",
@@ -723,6 +730,8 @@ class Detection:
             )
         if real_bogus and real_bogus_model not in ("diff", "3ch"):
             raise ValueError(f"photometry.sidecar.real_bogus.model must be 'diff' or '3ch', not {real_bogus_model!r}")
+        # Which detection catalogs to score; checked here so a typo fails before the subtraction.
+        real_bogus_catalogs = self._real_bogus_catalogs(reject_known_stars) if real_bogus else []
 
         SNLogger.info("Processing subtraction")
         subtract = subtraction.Pipeline(
@@ -935,39 +944,69 @@ class Detection:
             # Imported here so the pipeline runs without torch when real/bogus is off
             # (torch availability is checked before the subtraction).
             from sidecar import classifier
-            # Score the star-cleaned catalog when star rejection ran, otherwise the raw
-            # score-image detections. Needs no truth, so this also runs on real data.
-            rb_input_key = "cleaned_score_detection_path" if reject_known_stars else "score_detection_path"
-            rb_catalog_path = file_path[rb_input_key]
-            SNLogger.info(f"Adding {real_bogus_model} real/bogus classifier scores to {rb_catalog_path.name}")
+            # Score each catalog in photometry.sidecar.real_bogus.catalogs; each result goes to
+            # real_bogus_<catalog>_*.  Needs no truth, so this also runs on real data.
             # Run the CNNs on the same hardware as the subtraction.
             rb_device = "cuda" if backend4subtract.lower() == "cupy" else "cpu"
-            # cutout_size is not configurable: it is fixed by the trained models (64x64).
-            if real_bogus_model == "3ch":
-                classifier.process_single_catalog_ensemble_3ch(
-                    catalog_path=rb_catalog_path,
-                    science_path=subtract.rb_science_path,
-                    template_path=subtract.rb_template_path,
-                    diff_path=file_path["difference_image_path"],
-                    output_path=file_path[f"real_bogus_{rb_input_key}"],
-                    model_dir=self.config.value("photometry.sidecar.real_bogus.model_dir_3ch", default=None),
-                    version=self.config.value("photometry.sidecar.real_bogus.version_3ch", default=None),
-                    threshold=self.config.value("photometry.sidecar.real_bogus.threshold_3ch", default=0.5),
-                    device=rb_device,
-                    output_format=self.output_format,
-                )
-            else:
-                classifier.process_single_catalog_ensemble(
-                    catalog_path=rb_catalog_path,
-                    fits_path=file_path["difference_image_path"],
-                    output_path=file_path[f"real_bogus_{rb_input_key}"],
-                    model_dir=self.config.value("photometry.sidecar.real_bogus.model_dir", default=None),
-                    threshold=self.config.value("photometry.sidecar.real_bogus.threshold", default=0.5),
-                    device=rb_device,
-                    output_format=self.output_format,
-                )
+            for rb_catalog in real_bogus_catalogs:
+                rb_catalog_path = file_path[self.REAL_BOGUS_CATALOGS[rb_catalog]]
+                if not rb_catalog_path.exists():
+                    SNLogger.warning(f"Skipping real/bogus scoring; catalog not found: {rb_catalog_path}")
+                    continue
+                SNLogger.info(f"Adding {real_bogus_model} real/bogus classifier scores to {rb_catalog_path.name}")
+                rb_output_path = file_path[f"real_bogus_{rb_catalog}_path"]
+                # cutout_size is not configurable: it is fixed by the trained models (64x64).
+                if real_bogus_model == "3ch":
+                    classifier.process_single_catalog_ensemble_3ch(
+                        catalog_path=rb_catalog_path,
+                        science_path=subtract.rb_science_path,
+                        template_path=subtract.rb_template_path,
+                        diff_path=file_path["difference_image_path"],
+                        output_path=rb_output_path,
+                        model_dir=self.config.value("photometry.sidecar.real_bogus.model_dir_3ch", default=None),
+                        version=self.config.value("photometry.sidecar.real_bogus.version_3ch", default=None),
+                        threshold=self.config.value("photometry.sidecar.real_bogus.threshold_3ch", default=0.5),
+                        device=rb_device,
+                        output_format=self.output_format,
+                    )
+                else:
+                    classifier.process_single_catalog_ensemble(
+                        catalog_path=rb_catalog_path,
+                        fits_path=file_path["difference_image_path"],
+                        output_path=rb_output_path,
+                        model_dir=self.config.value("photometry.sidecar.real_bogus.model_dir", default=None),
+                        threshold=self.config.value("photometry.sidecar.real_bogus.threshold", default=0.5),
+                        device=rb_device,
+                        output_format=self.output_format,
+                    )
 
         SNLogger.info("Processing subtraction finished.")
+
+    def _real_bogus_catalogs(self, reject_known_stars):
+        """Return the catalog names to score from ``photometry.sidecar.real_bogus.catalogs``.
+
+        Names are keys of ``REAL_BOGUS_CATALOGS`` (e.g. ``"cleaned_score_detection"``).
+        Without star rejection the ``cleaned_*`` catalogs are not made, so each
+        ``cleaned_<x>`` falls back to ``<x>``.  Duplicates are dropped, order is kept.
+
+        Raises
+        ------
+        ValueError
+            If a name is not a key of ``REAL_BOGUS_CATALOGS``.
+        """
+        names = self.config.value("photometry.sidecar.real_bogus.catalogs", default=["cleaned_score_detection"])
+        if isinstance(names, str):
+            names = [names]
+        unknown = [n for n in names if n not in self.REAL_BOGUS_CATALOGS]
+        if unknown:
+            raise ValueError(f"photometry.sidecar.real_bogus.catalogs: unknown catalog(s) {unknown}; "
+                             f"choose from {list(self.REAL_BOGUS_CATALOGS)}")
+        if not reject_known_stars:
+            fallback = [n.removeprefix("cleaned_") for n in names]
+            if fallback != list(names):
+                SNLogger.info(f"Star rejection is off, so real/bogus scores {fallback} instead of {list(names)}")
+            names = fallback
+        return list(dict.fromkeys(names))
 
     def run_one_match_truth(
         self,
@@ -1287,7 +1326,9 @@ def main():
         help="Add CNN real/bogus scores to the score detection catalog.  "
         "photometry.sidecar.real_bogus.model picks the ensemble: '3ch' (default; science, template, diff) "
         "reads it from photometry.sidecar.real_bogus.model_dir_3ch, 'diff' from model_dir; "
-        "download it once beforehand with 'python -m sidecar.classifier --download-models [--model-type diff]'.",
+        "download it once beforehand with 'python -m sidecar.classifier --download-models [--model-type diff]'.  "
+        "photometry.sidecar.real_bogus.catalogs picks which detection catalogs to score "
+        "(e.g. --photometry-sidecar-real_bogus-catalogs cleaned_score_detection cleaned_detection).",
     )
     parser.add_argument(
         "--match-truth", default=False, action=argparse.BooleanOptionalAction, help="Match to truth catalog."
