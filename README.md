@@ -25,7 +25,7 @@ Once cloning is complete, navigate to the 'sidecar' directory.
 ### Installing outside the container (pip)
 
 The base install has no PyTorch and runs the pipeline on CPU-only nodes
-with `--no-real-bogus`:
+(real/bogus scoring is off by default):
 
 ```bash
 pip install -e .
@@ -52,10 +52,10 @@ pip install -e ".[gpu]"
 
 ## Real/bogus models (run once per system)
 
-By default the pipeline scores detections with the 3-channel CNN real/bogus
-ensemble
+With `--real-bogus` (off by default) the pipeline scores detections with the
+3-channel CNN real/bogus ensemble
 [`Roman-Supernova-PIT/Real-Bogus-3ch`](https://huggingface.co/Roman-Supernova-PIT/Real-Bogus-3ch)
-(`--real-bogus`; DenseNet121 + ConvNeXtTiny, 4 members each). It scores each
+(DenseNet121 + ConvNeXtTiny, 4 members each). It scores each
 detection on science, template and diff cutouts. Pipeline jobs only *read* the
 models from `photometry.sidecar.real_bogus.model_dir_3ch`, which defaults to
 `${system.paths.dev_storage}/sidecar/real_bogus_3ch_models`. They never
@@ -115,7 +115,7 @@ Any of `simple_detection`, `detection`, `score_detection` and their
 `real_bogus_<catalog>_*` file.
 
 If the models are missing, the pipeline stops with an error explaining how to
-download them. To run without real/bogus scoring, pass `--no-real-bogus`.
+download them.
 
 The CNNs run on the same device as the subtraction: `--backend4subtract Cupy`
 uses the GPU, `numpy` the CPU.

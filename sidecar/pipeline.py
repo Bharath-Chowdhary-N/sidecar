@@ -130,7 +130,7 @@ class Detection:
         psf_type="STPSF",
         psf_size=None,
         reject_known_stars=True,
-        real_bogus=True,
+        real_bogus=False,
         cross_convolve=False,
         backend4subtract=None,
         save_debug_products=False,
@@ -647,7 +647,7 @@ class Detection:
         psf_size=None,
         temp_dir=None,
         reject_known_stars=True,
-        real_bogus=True,
+        real_bogus=False,
         cross_convolve=False,
         backend4subtract="Cupy",
         assume_subtraction_has_been_run=False,
@@ -1321,9 +1321,10 @@ def main():
     )
     parser.add_argument(
         "--real-bogus",
-        default=True,
+        default=False,
         action=argparse.BooleanOptionalAction,
-        help="Add CNN real/bogus scores to the score detection catalog.  "
+        help="Add CNN real/bogus scores to the detection catalogs (off by default until it is "
+        "established in the AWS Flow pipeline; needs the [rb] extra).  "
         "photometry.sidecar.real_bogus.model picks the ensemble: '3ch' (default; science, template, diff) "
         "reads it from photometry.sidecar.real_bogus.model_dir_3ch, 'diff' from model_dir; "
         "download it once beforehand with 'python -m sidecar.classifier --download-models [--model-type diff]'.  "
