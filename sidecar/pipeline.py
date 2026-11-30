@@ -1,5 +1,6 @@
 import argparse
 import atexit
+import importlib.util
 import logging
 import operator
 import os
@@ -14,7 +15,6 @@ from astropy.wcs.utils import pixel_to_skycoord
 import astropy.units as u
 from roman_datamodels import dqflags
 
-from sidecar import classifier
 from sidecar import star_retrieval
 from sidecar.catalog_io import OUTPUT_FORMATS, read_catalog, write_catalog
 from sidecar import subtraction
@@ -714,6 +714,13 @@ class Detection:
 
         # Which real/bogus ensemble to use: "3ch" (default; science, template, diff) or "diff" (difference image only).
         real_bogus_model = self.config.value("photometry.sidecar.real_bogus.model", default="3ch")
+        if real_bogus and importlib.util.find_spec("torch") is None:
+            # Fail before the subtraction rather than after it.
+            raise ImportError(
+                "--real-bogus needs the real/bogus extra (torch is not installed).  Install it with "
+                "'pip install -e .[rb]' (on CPU-only nodes run pre-install-cpu-torch.sh first), "
+                "or run the pipeline with --no-real-bogus."
+            )
         if real_bogus and real_bogus_model not in ("diff", "3ch"):
             raise ValueError(f"photometry.sidecar.real_bogus.model must be 'diff' or '3ch', not {real_bogus_model!r}")
 
@@ -925,6 +932,9 @@ class Detection:
                 SNLogger.warning(f"Skipping database save; catalog not found: {catalog_path}")
 
         if real_bogus:
+            # Imported here so the pipeline runs without torch when real/bogus is off
+            # (torch availability is checked before the subtraction).
+            from sidecar import classifier
             # Score the star-cleaned catalog when star rejection ran, otherwise the raw
             # score-image detections. Needs no truth, so this also runs on real data.
             rb_input_key = "cleaned_score_detection_path" if reject_known_stars else "score_detection_path"

@@ -24,18 +24,27 @@ Once cloning is complete, navigate to the 'sidecar' directory.
 
 ### Installing outside the container (pip)
 
-The default install is CPU-only. PyPI's Linux `torch` wheel bundles CUDA
-(several GB of `nvidia-*` packages), so install the CPU builds of PyTorch
-and torchvision (needed by `timm`) first; pip then sees they are already
-satisfied and will not fetch the CUDA ones:
+The base install has no PyTorch and runs the pipeline on CPU-only nodes
+with `--no-real-bogus`:
 
 ```bash
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 pip install -e .
 ```
 
+The real/bogus classifier (`--real-bogus`) needs the `rb` extra (PyTorch,
+timm, huggingface_hub). PyPI's Linux `torch` wheel bundles CUDA (several GB
+of `nvidia-*` packages), so on CPU-only nodes first run
+[`pre-install-cpu-torch.sh`](pre-install-cpu-torch.sh), which installs the
+CPU builds of PyTorch and torchvision (needed by `timm`); pip then sees they
+are already satisfied and will not fetch the CUDA ones:
+
+```bash
+bash pre-install-cpu-torch.sh
+pip install -e ".[rb]"
+```
+
 For GPU (`--backend4subtract Cupy`), install the `gpu` extra instead, which
-adds CuPy and the CUDA build of PyTorch:
+adds CuPy and the real/bogus classifier with the CUDA build of PyTorch:
 
 ```bash
 pip install -e ".[gpu]"

@@ -6,7 +6,9 @@ models saved in the same checkpoint layout.  Only the DenseNet121 family is used
 
 import numpy as np
 import pytest
-import torch
+import pytest
+
+torch = pytest.importorskip("torch")
 from astropy.io import fits
 from astropy.table import Table
 
