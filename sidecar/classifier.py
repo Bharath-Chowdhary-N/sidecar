@@ -1096,6 +1096,7 @@ def score_detection(row, x_col, y_col, normalized_image, family_models, device,
     )
     return result
 
+
 # Detections scored per forward pass in the catalog functions.  Large enough
 # that per-call overhead is negligible; a batch of 3x64x64 float32 stamps is
 # ~12 MB at 256, so memory is not a concern on CPU or GPU.
