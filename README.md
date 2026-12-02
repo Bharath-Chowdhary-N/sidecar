@@ -96,7 +96,7 @@ The model version is `photometry.sidecar.real_bogus.version_3ch` (default
 `nov_24_2026`, the folder in the Hugging Face repository; the models land in
 `<model_dir_3ch>/<version_3ch>/`), and the threshold is
 `photometry.sidecar.real_bogus.threshold_3ch` (default 0.5, not yet tuned on
-sidecar subtractions). The scores go to a separate `real_bogus_<catalog>_<diff_pattern>.ecsv` catalog next
+sidecar subtractions). The scores go to a separate `real_bogus_<catalog>_<diff_pattern>.parquet` catalog next
 to the detection catalog.
 
 By default the classifier scores `cleaned_score_detection` (or
@@ -110,7 +110,7 @@ or on the command line, e.g.
 
 Any of `simple_detection`, `detection`, `score_detection` and their
 `cleaned_` versions can be listed; each is written to its own
-`real_bogus_<catalog>_<diff_pattern>.ecsv` file.
+`real_bogus_<catalog>_<diff_pattern>.parquet` file.
 
 If the models are missing, the pipeline stops with an error explaining how to
 download them.

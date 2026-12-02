@@ -945,7 +945,7 @@ class Detection:
             # (torch availability is checked before the subtraction).
             from sidecar import classifier
             # Score each catalog in photometry.sidecar.real_bogus.catalogs; each result goes to
-            # real_bogus_<catalog>_<diff_pattern>.ecsv.
+            # real_bogus_<catalog>_<diff_pattern>.parquet.
             # Run the CNNs on the same hardware as the subtraction.
             rb_device = "cuda" if backend4subtract.lower() == "cupy" else "cpu"
             for rb_catalog in real_bogus_catalogs:

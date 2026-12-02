@@ -26,7 +26,7 @@ photometry:
 
     real_bogus:
       # Detection catalogs to score; each result is written to
-      # real_bogus_<catalog>_<diff_pattern>.ecsv.  Any of: simple_detection,
+      # real_bogus_<catalog>_<diff_pattern>.parquet.  Any of: simple_detection,
       # detection, score_detection, cleaned_simple_detection, cleaned_detection,
       # cleaned_score_detection.  With --no-reject-known-stars, cleaned_<x>
       # falls back to <x>.  Override on the command line with e.g.
