@@ -608,7 +608,7 @@ class Pipeline:
         resample_method="bilinear",
         sfft_kwargs=None,
         pre_smooth_sigma=None,
-        save_real_bogus_3ch_inputs=False,
+        keep_real_bogus_3ch_inputs=False,
     ):
         """Subtraction pipeline object.  Initialize and then run to produce subtracted image.
 
@@ -650,12 +650,15 @@ class Pipeline:
             phases differ at the pixel level in a way no single convolution kernel can model; smoothing removes
             this.  The noise and sky rms are rescaled assuming white input noise (the noise correlation introduced
             is not modelled by the SFFT decorrelation).
-        save_real_bogus_3ch_inputs: bool
-            Also write the sky-subtracted science image and the template resampled onto the science grid (before
-            any cross-convolution) to out_dir, default=False.  These are the science and template channels of the
-            3-channel real/bogus classifier.  Template pixels without coverage are written as NaN.
+        keep_real_bogus_3ch_inputs: bool
+            Also keep the sky-subtracted science image and the template resampled onto the science grid (before
+            any cross-convolution) in memory, as ``real_bogus_science`` and ``real_bogus_template`` (float32),
+            default=False.  These are the science and template channels of the 3-channel real/bogus classifier.
+            Template pixels without coverage are NaN.
         """
-        self.save_real_bogus_3ch_inputs = save_real_bogus_3ch_inputs
+        self.keep_real_bogus_3ch_inputs = keep_real_bogus_3ch_inputs
+        self.real_bogus_science = None
+        self.real_bogus_template = None
         self.pre_smooth_sigma = pre_smooth_sigma
         self.pre_smooth_kernel = _gaussian_smoothing_kernel(pre_smooth_sigma) if pre_smooth_sigma is not None else None
         self.resample_method = resample_method
@@ -721,9 +724,6 @@ class Pipeline:
         self.diff_path = self.out_dir / f"diff_{self.diff_pattern}.fits"
         self.decorr_diff_path = self.out_dir / f"decorr_diff_{self.diff_pattern}.fits"
         self.decorr_psf_path = self.out_dir / f"decorr_psf_{self.diff_pattern}.fits"
-        # Science and template channels of the 3-channel real/bogus classifier (save_real_bogus_3ch_inputs)
-        self.science_path = self.out_dir / f"science_{self.diff_pattern}.fits"
-        self.template_path = self.out_dir / f"template_{self.diff_pattern}.fits"
 
     def _spline_resample_template(self, sfftifier, science_hdr, template_hdr, template_data):
         """Replace sfftifier.PixA_resamp_object with a spline-interpolated warp of the template image."""
@@ -900,15 +900,12 @@ class Pipeline:
             coverage_mask=no_coverage,
         )
 
-        if self.save_real_bogus_3ch_inputs:
+        if self.keep_real_bogus_3ch_inputs:
             # Unconvolved images on the science grid, the same arrays SFFT subtracted.
+            science = sfftifier.op.asnumpy(sfftifier.op.transpose_if_needed(sfftifier.PixA_target))
             template = sfftifier.op.asnumpy(sfftifier.op.transpose_if_needed(sfftifier.PixA_resamp_object))
-            template = np.where(no_coverage, np.nan, template)
-            for path, data in (
-                (self.science_path, sfftifier.op.asnumpy(sfftifier.op.transpose_if_needed(sfftifier.PixA_target))),
-                (self.template_path, template),
-            ):
-                fits.writeto(path, data.astype(np.float32), header=sfftifier.hdr_target, overwrite=True)
+            self.real_bogus_science = science.astype(np.float32)
+            self.real_bogus_template = np.where(no_coverage, np.nan, template).astype(np.float32)
 
         if self.save_debug_products:
             # I might be saving the Variance instead of the noise.  Check later.

@@ -556,6 +556,15 @@ def load_fits_2d_ensemble(fits_path, nan_to_zero=True):
     return np.nan_to_num(data, nan=0.0, posinf=0.0, neginf=0.0)
 
 
+def _image_2d(image):
+    """Return ``image`` (a 2D array or a FITS path) as a float64 array, keeping NaN/inf."""
+    if isinstance(image, np.ndarray):
+        if image.ndim != 2:
+            raise ValueError(f"expected a 2D image array, got shape {image.shape}")
+        return image.astype(np.float64)
+    return load_fits_2d_ensemble(image, nan_to_zero=False)
+
+
 def to_model_input(cutout_2d):
     """Turn a single-channel cutout into the 3-channel tensor the models expect.
 
@@ -1545,7 +1554,7 @@ def score_detection_3ch(row, x_col, y_col, normalized_images, family_models, dev
     return result
 
 
-def process_single_catalog_ensemble_3ch(catalog_path, science_path, template_path, diff_path, output_path,
+def process_single_catalog_ensemble_3ch(catalog_path, science, template, diff_path, output_path,
                                          model_dir=None, cutout_size=64, threshold=0.5, device="auto",
                                          output_format="parquet", version=None,
                                          batch_size=DEFAULT_BATCH_SIZE):
@@ -1554,9 +1563,9 @@ def process_single_catalog_ensemble_3ch(catalog_path, science_path, template_pat
     The 3-channel counterpart of :func:`process_single_catalog_ensemble`: same
     output columns and metadata, but each detection is scored on a
     (science, template, diff) stamp. The three images must be on the same
-    pixel grid as the catalog positions (sidecar writes the sky-subtracted
-    science and the template resampled onto the science grid for this, see
-    ``subtraction.Pipeline``).
+    pixel grid as the catalog positions (sidecar keeps the sky-subtracted
+    science and the template resampled onto the science grid in memory for
+    this, see ``keep_real_bogus_3ch_inputs`` in ``subtraction.Pipeline``).
 
     Each full image is z-scaled once before cutting, as in training. The diff
     has NaN/inf set to 0 first; in the science and template, NaN/inf pixels
@@ -1566,8 +1575,12 @@ def process_single_catalog_ensemble_3ch(catalog_path, science_path, template_pat
     ----------
     catalog_path : str or Path
         Input detection catalog, ECSV or Parquet.
-    science_path, template_path, diff_path : str or Path
-        Science, resampled template and difference images (FITS).
+    science, template : numpy.ndarray or str or Path
+        Science and resampled template images, as 2D arrays or FITS paths.
+        NaN pixels (e.g. template without coverage) are left out of the
+        z-scale limits and set to 0.
+    diff_path : str or Path
+        Difference image (FITS).
     output_path : str or Path
         Where to write the scored catalog. Overwritten if it exists.
     model_dir : str or Path, optional
@@ -1612,8 +1625,8 @@ def process_single_catalog_ensemble_3ch(catalog_path, science_path, template_pat
     catalog_type, x_col, y_col, id_col = detect_catalog_type(data)
 
     normalized_images = [
-        normalize_with_zscale(load_fits_2d_ensemble(science_path, nan_to_zero=False)),
-        normalize_with_zscale(load_fits_2d_ensemble(template_path, nan_to_zero=False)),
+        normalize_with_zscale(_image_2d(science)),
+        normalize_with_zscale(_image_2d(template)),
         normalize_with_zscale(load_fits_2d_ensemble(diff_path)),
     ]
     if len({img.shape for img in normalized_images}) != 1:

@@ -103,6 +103,34 @@ def test_process_single_catalog_ensemble_3ch(tmp_path, one_family):
     assert result.meta["real_bogus_n_models"] == 4
 
 
+def test_process_single_catalog_ensemble_3ch_arrays_match_paths(tmp_path, one_family):
+    """Science and template passed as in-memory arrays score the same as the FITS files."""
+    model_dir = tmp_path / "models"
+    write_checkpoints(model_dir)
+    rng = np.random.default_rng(3)
+    images = {}
+    for name in ("science", "template", "diff"):
+        images[name] = rng.normal(size=(128, 128)).astype(np.float32)
+    images["template"][:, :10] = np.nan
+    paths = {}
+    for name, data in images.items():
+        paths[name] = tmp_path / f"{name}.fits"
+        fits.writeto(paths[name], data)
+    catalog_path = tmp_path / "score_detection.ecsv"
+    Table({"id": [1, 2], "x_centroid": [64.0, 20.5], "y_centroid": [64.0, 90.2]}).write(catalog_path)
+
+    kwargs = dict(model_dir=model_dir, device="cpu", output_format="ecsv", version=classifier.VERSION_3CH)
+    classifier.process_single_catalog_ensemble_3ch(
+        catalog_path, paths["science"], paths["template"], paths["diff"], tmp_path / "from_paths.ecsv", **kwargs)
+    classifier.process_single_catalog_ensemble_3ch(
+        catalog_path, images["science"], images["template"], paths["diff"], tmp_path / "from_arrays.ecsv", **kwargs)
+
+    from_paths = read_catalog(tmp_path / "from_paths.ecsv")
+    from_arrays = read_catalog(tmp_path / "from_arrays.ecsv")
+    np.testing.assert_array_equal(np.asarray(from_arrays["real_bogus_score"], dtype=float),
+                                  np.asarray(from_paths["real_bogus_score"], dtype=float))
+
+
 def test_load_ensemble_3ch_rejects_meta_models(tmp_path, one_family):
     write_checkpoints(tmp_path, image_only=False)
     with pytest.raises(ValueError, match="meta features"):

@@ -755,7 +755,7 @@ class Detection:
             resample_method=self.resample_method,
             sfft_kwargs=self.sfft_kwargs,
             pre_smooth_sigma=self.pre_smooth_sigma,
-            save_real_bogus_3ch_inputs=real_bogus and real_bogus_model == "3ch",
+            keep_real_bogus_3ch_inputs=real_bogus and real_bogus_model == "3ch",
         )
         SNLogger.info("Finished subtraction")
 
@@ -959,8 +959,8 @@ class Detection:
                 if real_bogus_model == "3ch":
                     classifier.process_single_catalog_ensemble_3ch(
                         catalog_path=rb_catalog_path,
-                        science_path=subtract.science_path,
-                        template_path=subtract.template_path,
+                        science=subtract.real_bogus_science,
+                        template=subtract.real_bogus_template,
                         diff_path=file_path["difference_image_path"],
                         output_path=rb_output_path,
                         model_dir=self.config.value("photometry.sidecar.real_bogus.model_dir_3ch", default=None),
