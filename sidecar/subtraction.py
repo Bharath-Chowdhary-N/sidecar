@@ -900,12 +900,15 @@ class Pipeline:
             coverage_mask=no_coverage,
         )
 
+        if self.keep_real_bogus_3ch_inputs or self.save_debug_products:
+            # Template resampled onto the science grid (before any cross-convolution), as SFFT subtracted it.
+            resamp_template = sfftifier.op.asnumpy(sfftifier.op.transpose_if_needed(sfftifier.PixA_resamp_object))
+
         if self.keep_real_bogus_3ch_inputs:
-            # Unconvolved images on the science grid, the same arrays SFFT subtracted.
+            # Science and template channels of the 3-channel real/bogus classifier.
             science = sfftifier.op.asnumpy(sfftifier.op.transpose_if_needed(sfftifier.PixA_target))
-            template = sfftifier.op.asnumpy(sfftifier.op.transpose_if_needed(sfftifier.PixA_resamp_object))
             self.real_bogus_science = science.astype(np.float32)
-            self.real_bogus_template = np.where(no_coverage, np.nan, template).astype(np.float32)
+            self.real_bogus_template = np.where(no_coverage, np.nan, resamp_template).astype(np.float32)
 
         if self.save_debug_products:
             # I might be saving the Variance instead of the noise.  Check later.
@@ -913,7 +916,7 @@ class Pipeline:
             _save_products_as_fits(
                 path=self.resamp_template_path,
                 hdr=sfftifier.hdr_target,
-                data=sfftifier.op.asnumpy(sfftifier.op.transpose_if_needed(sfftifier.PixA_resamp_object)),
+                data=resamp_template,
                 noise=np.sqrt(sfftifier.op.asnumpy(sfftifier.op.transpose_if_needed(sfftifier.PixA_resamp_objectVar))),
                 mask=template_detmask_data,
             )
