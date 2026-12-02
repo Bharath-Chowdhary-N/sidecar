@@ -26,32 +26,35 @@ photometry:
 
     real_bogus:
       # Detection catalogs to score; each result is written to
-      # real_bogus_<catalog>_*.  Any of: simple_detection, detection,
-      # score_detection, cleaned_simple_detection, cleaned_detection,
+      # real_bogus_<catalog>_<diff_pattern>.ecsv.  Any of: simple_detection,
+      # detection, score_detection, cleaned_simple_detection, cleaned_detection,
       # cleaned_score_detection.  With --no-reject-known-stars, cleaned_<x>
       # falls back to <x>.  Override on the command line with e.g.
       #   --photometry-sidecar-real_bogus-catalogs cleaned_score_detection cleaned_detection
       catalogs: [cleaned_score_detection]
-      # Detections with real_bogus_score >= threshold are labelled "real".
-      threshold: 0.5
-      # Where the "diff" model ensemble lives (only used with model: diff).
-      # Pipeline jobs only read from here; download the models once beforehand with
-      #   python -m sidecar.classifier --download-models --model-type diff
-      # See the README ("Real/bogus models").
-      model_dir: ${system.paths.dev_storage}/sidecar/real_bogus_models
       # Which ensemble to use: "3ch" (default; science, template and diff
-      # stamps, Real-Bogus-3ch, models in model_dir_3ch) or "diff" (the older
-      # difference-image-only ensemble, models in model_dir; download with
-      #   python -m sidecar.classifier --download-models --model-type diff).
+      # stamps, Real-Bogus-3ch) or "diff" (the older difference-image-only
+      # ensemble).  Pipeline jobs only read models from disk; download them
+      # once beforehand (see the README, "Real/bogus models").
       model: 3ch
-      # Where the "3ch" ensemble lives; download once with
+
+      # --- Settings for model: 3ch ---
+      # Where the 3ch ensemble lives; download once with
       #   python -m sidecar.classifier --download-models
       model_dir_3ch: ${system.paths.dev_storage}/sidecar/real_bogus_3ch_models
       # Model version: the folder in the Hugging Face repository (and in
       # model_dir_3ch) that holds the 3-channel models.
       version_3ch: nov_24_2026
-      # threshold for model "3ch"; not tuned yet on sidecar subtractions.
+      # Detections with real_bogus_score >= threshold_3ch are labelled "real".
+      # Not tuned yet on sidecar subtractions.
       threshold_3ch: 0.5
+
+      # --- Settings for model: diff ---
+      # Where the diff ensemble lives; download once with
+      #   python -m sidecar.classifier --download-models --model-type diff
+      model_dir: ${system.paths.dev_storage}/sidecar/real_bogus_models
+      # Detections with real_bogus_score >= threshold are labelled "real".
+      threshold: 0.5
 
     psf:
       type: STPSF
