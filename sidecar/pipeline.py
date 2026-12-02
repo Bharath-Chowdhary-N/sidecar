@@ -959,8 +959,8 @@ class Detection:
                 if real_bogus_model == "3ch":
                     classifier.process_single_catalog_ensemble_3ch(
                         catalog_path=rb_catalog_path,
-                        science_path=subtract.rb_science_path,
-                        template_path=subtract.rb_template_path,
+                        science_path=subtract.science_path,
+                        template_path=subtract.template_path,
                         diff_path=file_path["difference_image_path"],
                         output_path=rb_output_path,
                         model_dir=self.config.value("photometry.sidecar.real_bogus.model_dir_3ch", default=None),

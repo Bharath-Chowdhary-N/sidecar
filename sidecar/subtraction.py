@@ -722,8 +722,8 @@ class Pipeline:
         self.decorr_diff_path = self.out_dir / f"decorr_diff_{self.diff_pattern}.fits"
         self.decorr_psf_path = self.out_dir / f"decorr_psf_{self.diff_pattern}.fits"
         # Science and template channels of the 3-channel real/bogus classifier (save_real_bogus_3ch_inputs)
-        self.rb_science_path = self.out_dir / f"rb_science_{self.diff_pattern}.fits"
-        self.rb_template_path = self.out_dir / f"rb_template_{self.diff_pattern}.fits"
+        self.science_path = self.out_dir / f"science_{self.diff_pattern}.fits"
+        self.template_path = self.out_dir / f"template_{self.diff_pattern}.fits"
 
     def _spline_resample_template(self, sfftifier, science_hdr, template_hdr, template_data):
         """Replace sfftifier.PixA_resamp_object with a spline-interpolated warp of the template image."""
@@ -902,11 +902,11 @@ class Pipeline:
 
         if self.save_real_bogus_3ch_inputs:
             # Unconvolved images on the science grid, the same arrays SFFT subtracted.
-            rb_template = sfftifier.op.asnumpy(sfftifier.op.transpose_if_needed(sfftifier.PixA_resamp_object))
-            rb_template = np.where(no_coverage, np.nan, rb_template)
+            template = sfftifier.op.asnumpy(sfftifier.op.transpose_if_needed(sfftifier.PixA_resamp_object))
+            template = np.where(no_coverage, np.nan, template)
             for path, data in (
-                (self.rb_science_path, sfftifier.op.asnumpy(sfftifier.op.transpose_if_needed(sfftifier.PixA_target))),
-                (self.rb_template_path, rb_template),
+                (self.science_path, sfftifier.op.asnumpy(sfftifier.op.transpose_if_needed(sfftifier.PixA_target))),
+                (self.template_path, template),
             ):
                 fits.writeto(path, data.astype(np.float32), header=sfftifier.hdr_target, overwrite=True)
 

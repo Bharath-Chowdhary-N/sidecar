@@ -96,10 +96,13 @@ The model version is `photometry.sidecar.real_bogus.version_3ch` (default
 `nov_24_2026`, the folder in the Hugging Face repository; the models land in
 `<model_dir_3ch>/<version_3ch>/`), and the threshold is
 `photometry.sidecar.real_bogus.threshold_3ch` (default 0.5, not yet tuned on
-sidecar subtractions). The subtraction also writes `rb_science_*.fits`
-(sky-subtracted science) and `rb_template_*.fits` (template resampled onto the
-science grid) to the output directory. The scores go to a separate
-`real_bogus_*` catalog next to the detection catalog.
+sidecar subtractions). With `model: 3ch` the subtraction also writes the
+classifier's inputs to the output directory: `science_<diff_pattern>.fits`
+(sky-subtracted science) and `template_<diff_pattern>.fits` (template
+resampled onto the science grid), where `<diff_pattern>` is the same
+science/template identifier used in all the other output file names. The
+scores go to a separate `real_bogus_<catalog>_<diff_pattern>.ecsv` catalog next
+to the detection catalog.
 
 By default the classifier scores `cleaned_score_detection` (or
 `score_detection` with `--no-reject-known-stars`). To score other detection
@@ -112,7 +115,7 @@ or on the command line, e.g.
 
 Any of `simple_detection`, `detection`, `score_detection` and their
 `cleaned_` versions can be listed; each is written to its own
-`real_bogus_<catalog>_*` file.
+`real_bogus_<catalog>_<diff_pattern>.ecsv` file.
 
 If the models are missing, the pipeline stops with an error explaining how to
 download them.
