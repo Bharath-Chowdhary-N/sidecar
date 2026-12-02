@@ -32,28 +32,21 @@ photometry:
       # falls back to <x>.  Override on the command line with e.g.
       #   --photometry-sidecar-real_bogus-catalogs cleaned_score_detection cleaned_detection
       catalogs: [cleaned_score_detection]
-      # Which ensemble to use: "3ch" (default; science, template and diff
-      # stamps, Real-Bogus-3ch) or "diff" (the older difference-image-only
-      # ensemble).  Pipeline jobs only read models from disk; download them
-      # once beforehand (see the README, "Real/bogus models").
+      # Ensemble to use: "3ch" (science, template and diff stamps) or "diff"
+      # (older, difference stamp only).  Jobs never download models: fetch the
+      # chosen ensemble once before running (README, "Real/bogus models"):
+      #   3ch:  python -m sidecar.classifier --download-models
+      #   diff: python -m sidecar.classifier --download-models --model-type diff
+      # Detections scoring >= the model's threshold are labelled "real".
       model: 3ch
 
-      # --- Settings for model: 3ch ---
-      # Where the 3ch ensemble lives; download once with
-      #   python -m sidecar.classifier --download-models
+      # model: 3ch
       model_dir_3ch: ${system.paths.dev_storage}/sidecar/real_bogus_3ch_models
-      # Model version: the folder in the Hugging Face repository (and in
-      # model_dir_3ch) that holds the 3-channel models.
-      version_3ch: nov_24_2026
-      # Detections with real_bogus_score >= threshold_3ch are labelled "real".
-      # Not tuned yet on sidecar subtractions.
-      threshold_3ch: 0.5
+      version_3ch: nov_24_2026  # folder in the Hugging Face repo and in model_dir_3ch
+      threshold_3ch: 0.5        # not yet tuned on sidecar subtractions
 
-      # --- Settings for model: diff ---
-      # Where the diff ensemble lives; download once with
-      #   python -m sidecar.classifier --download-models --model-type diff
+      # model: diff
       model_dir: ${system.paths.dev_storage}/sidecar/real_bogus_models
-      # Detections with real_bogus_score >= threshold are labelled "real".
       threshold: 0.5
 
     psf:
